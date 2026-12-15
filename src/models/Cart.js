@@ -1,19 +1,30 @@
 const mongoose = require('mongoose');
 
 const cartSchema = new mongoose.Schema({
-  items: [{
-    productId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Product',
-      required: true,
+  userName: {
+    type: String,
+    required: [true, 'User name is required'],
+    trim: true,
+    index: true,
+  },
+  productId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product',
+    required: [true, 'Product ID is required'],
+  },
+  quantity: {
+    type: Number,
+    required: [true, 'Quantity is required'],
+    min: [1, 'Quantity must be at least one'],
+    validate: {
+      validator: Number.isInteger,
+      message: 'Quantity must be a whole number',
     },
-    quantity: {
-      type: Number,
-      required: true,
-      min: 1,
-      validate: Number.isInteger,
-    },
-  }],
-}, { timestamps: true });
+  },
+  addedAt: {
+    type: Date,
+    default: Date.now,
+  },
+});
 
 module.exports = mongoose.model('Cart', cartSchema);

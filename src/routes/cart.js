@@ -6,123 +6,83 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const router = express.Router();
 
-function badRequest(message) {
+function requestError(message, status) {
   const error = new Error(message);
-  error.status = 400;
+  error.status = status;
   return error;
 }
 
-function notFound(message) {
-  const error = new Error(message);
-  error.status = 404;
-  return error;
-}
-
-function formatCart(cart) {
-  const items = cart.items.map((item) => {
-    const product = item.productId;
-    return {
-      product: product && product._id ? product : null,
-      quantity: item.quantity,
-      lineTotal: product && product._id ? product.price * item.quantity : null,
-    };
-  });
-  const availableItems = items.filter((item) => item.product);
-  return {
-    _id: cart._id,
-    items,
-    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    total: availableItems.reduce((sum, item) => sum + item.lineTotal, 0),
-    createdAt: cart.createdAt,
-    updatedAt: cart.updatedAt,
-  };
-}
-
-async function loadCart(cartId) {
-  if (!mongoose.isValidObjectId(cartId)) {
-    throw badRequest('Invalid cart ID');
+function validateUserName(userName) {
+  if (typeof userName !== 'string' || !userName.trim()) {
+    throw requestError('A non-empty userName is required', 400);
   }
-  const cart = await Cart.findById(cartId).populate('items.productId');
-  if (!cart) throw notFound('Cart not found');
-  return cart;
+  return userName.trim();
 }
 
-async function validateStock(productId, quantity) {
-  if (!mongoose.isValidObjectId(productId)) {
-    throw badRequest('Invalid product ID');
-  }
+function validateQuantity(quantity) {
   if (!Number.isInteger(quantity) || quantity < 1) {
-    throw badRequest('Quantity must be a positive whole number');
+    throw requestError('Quantity must be a positive whole number', 400);
   }
+}
+
+async function findProductWithStock(productId, quantity) {
+  if (!mongoose.isValidObjectId(productId)) {
+    throw requestError('A valid productId is required', 400);
+  }
+  validateQuantity(quantity);
+
   const product = await Product.findById(productId);
-  if (!product) throw notFound('Product not found');
+  if (!product) throw requestError('Product not found', 404);
   if (quantity > product.stock) {
-    const error = new Error('Requested quantity exceeds available stock');
-    error.status = 409;
-    throw error;
+    throw requestError('Requested quantity exceeds available stock', 409);
   }
   return product;
 }
 
 router.post('/', asyncHandler(async (req, res) => {
-  const cart = await Cart.create({ items: [] });
-  res.status(201).json(formatCart(cart));
+  const body = req.body || {};
+  const userName = validateUserName(body.userName);
+  const product = await findProductWithStock(body.productId, body.quantity);
+
+  const cartItem = await Cart.create({
+    userName,
+    productId: product._id,
+    quantity: body.quantity,
+  });
+  await cartItem.populate('productId');
+  res.status(201).json(cartItem);
 }));
 
-router.get('/:cartId', asyncHandler(async (req, res) => {
-  const cart = await loadCart(req.params.cartId);
-  res.status(200).json(formatCart(cart));
+router.get('/:userName', asyncHandler(async (req, res) => {
+  const userName = validateUserName(req.params.userName);
+  const cartItems = await Cart.find({ userName })
+    .populate('productId')
+    .sort({ addedAt: -1 });
+  res.status(200).json(cartItems);
 }));
 
-router.post('/:cartId/items', asyncHandler(async (req, res) => {
-  const { productId, quantity } = req.body || {};
-  const cart = await loadCart(req.params.cartId);
-  await validateStock(productId, quantity);
-
-  const item = cart.items.find((entry) => entry.productId && entry.productId._id.toString() === productId);
-  const newQuantity = (item ? item.quantity : 0) + quantity;
-  const product = await Product.findById(productId);
-  if (!product || newQuantity > product.stock) {
-    const error = new Error('Requested quantity exceeds available stock');
-    error.status = 409;
-    throw error;
+router.put('/:id', asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw requestError('Invalid cart item ID', 400);
   }
-  if (item) item.quantity = newQuantity;
-  else cart.items.push({ productId, quantity });
+  const quantity = req.body && req.body.quantity;
+  const cartItem = await Cart.findById(req.params.id);
+  if (!cartItem) throw requestError('Cart item not found', 404);
 
-  await cart.save();
-  await cart.populate('items.productId');
-  res.status(200).json(formatCart(cart));
+  await findProductWithStock(cartItem.productId, quantity);
+  cartItem.quantity = quantity;
+  await cartItem.save();
+  await cartItem.populate('productId');
+  res.status(200).json(cartItem);
 }));
 
-router.put('/:cartId/items/:productId', asyncHandler(async (req, res) => {
-  const { quantity } = req.body || {};
-  await validateStock(req.params.productId, quantity);
-  const cart = await loadCart(req.params.cartId);
-  const item = cart.items.find((entry) => entry.productId && entry.productId._id.toString() === req.params.productId);
-  if (!item) throw notFound('Product is not in this cart');
-
-  item.quantity = quantity;
-  await cart.save();
-  await cart.populate('items.productId');
-  res.status(200).json(formatCart(cart));
-}));
-
-router.delete('/:cartId/items/:productId', asyncHandler(async (req, res) => {
-  const cart = await loadCart(req.params.cartId);
-  const originalLength = cart.items.length;
-  cart.items = cart.items.filter((item) => !item.productId || item.productId._id.toString() !== req.params.productId);
-  if (cart.items.length === originalLength) throw notFound('Product is not in this cart');
-
-  await cart.save();
-  await cart.populate('items.productId');
-  res.status(200).json(formatCart(cart));
-}));
-
-router.delete('/:cartId', asyncHandler(async (req, res) => {
-  const cart = await Cart.findByIdAndDelete(req.params.cartId);
-  if (!cart) throw notFound('Cart not found');
-  res.status(200).json({ message: 'Cart deleted successfully' });
+router.delete('/:id', asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw requestError('Invalid cart item ID', 400);
+  }
+  const cartItem = await Cart.findByIdAndDelete(req.params.id);
+  if (!cartItem) throw requestError('Cart item not found', 404);
+  res.status(200).json({ message: 'Cart item removed successfully' });
 }));
 
 module.exports = router;

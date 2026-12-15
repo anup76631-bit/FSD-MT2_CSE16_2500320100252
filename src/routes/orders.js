@@ -26,16 +26,15 @@ async function restoreInventory(items) {
 }
 
 router.post('/', asyncHandler(async (req, res) => {
-  const { cartId } = req.body || {};
-  if (!mongoose.isValidObjectId(cartId)) {
-    throw requestError('A valid cartId is required', 400);
+  const { userName } = req.body || {};
+  if (typeof userName !== 'string' || !userName.trim()) {
+    throw requestError('A non-empty userName is required', 400);
   }
 
-  const cart = await Cart.findById(cartId).populate('items.productId');
-  if (!cart) throw requestError('Cart not found', 404);
-  if (!cart.items.length) throw requestError('Cannot place an order for an empty cart', 400);
+  const cartItems = await Cart.find({ userName: userName.trim() }).populate('productId');
+  if (!cartItems.length) throw requestError('Cannot place an order for an empty cart', 400);
 
-  const orderItems = cart.items.map((item) => {
+  const orderItems = cartItems.map((item) => {
     const product = item.productId;
     if (!product) throw requestError('A product in this cart no longer exists', 409);
     return {
@@ -43,7 +42,6 @@ router.post('/', asyncHandler(async (req, res) => {
       productName: product.productName,
       price: product.price,
       quantity: item.quantity,
-      stock: product.stock,
     };
   });
 
@@ -71,8 +69,12 @@ router.post('/', asyncHandler(async (req, res) => {
       })),
       total: orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
     });
-    const removedCart = await Cart.findByIdAndDelete(cart._id);
-    if (!removedCart) throw requestError('Cart was removed before the order could finish', 409);
+    const removedCartItems = await Cart.deleteMany({
+      _id: { $in: cartItems.map((item) => item._id) },
+    });
+    if (removedCartItems.deletedCount !== cartItems.length) {
+      throw requestError('Cart changed before the order could finish', 409);
+    }
   } catch (error) {
     if (order) {
       const removedOrder = await Order.deleteOne({ _id: order._id });

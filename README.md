@@ -41,24 +41,22 @@ Example:
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | `/api/cart` | Create an empty cart |
-| GET | `/api/cart/:cartId` | Retrieve a cart and its calculated total |
-| POST | `/api/cart/:cartId/items` | Add product `{ "productId": "...", "quantity": 2 }` |
-| PUT | `/api/cart/:cartId/items/:productId` | Set item quantity with `{ "quantity": 3 }` |
-| DELETE | `/api/cart/:cartId/items/:productId` | Remove an item |
-| DELETE | `/api/cart/:cartId` | Delete a cart |
+| POST | `/api/cart` | Add a product to a user's cart |
+| GET | `/api/cart/:userName` | Retrieve all cart items for a user |
+| PUT | `/api/cart/:id` | Update a cart item's quantity |
+| DELETE | `/api/cart/:id` | Remove a cart item |
 
-Cart creation returns the cart `_id`, which is used as `cartId`. Quantities are positive whole numbers and cannot exceed available product stock.
+Cart items use `userName`, `productId`, `quantity`, and automatically assigned `addedAt`. POST accepts `{ "userName": "Sam", "productId": "...", "quantity": 2 }`; PUT accepts `{ "quantity": 3 }`. Quantities are positive whole numbers and cannot exceed available product stock.
 
 ## Order API
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | `/api/orders` | Place an order from `{ "cartId": "..." }` |
+| POST | `/api/orders` | Place an order from `{ "userName": "Sam" }` |
 | GET | `/api/orders` | List orders |
 | GET | `/api/orders/:id` | Retrieve an order |
 
-Placing an order snapshots item names and prices, checks and decreases stock, and removes the cart after a successful order. Orders start with `pending` status.
+Placing an order snapshots item names and prices, checks and decreases stock, and removes the user's cart items after a successful order. Orders start with `pending` status.
 
 ## Responses and validation
 
