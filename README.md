@@ -56,7 +56,7 @@ Cart items use `userName`, `productId`, `quantity`, and automatically assigned `
 | GET | `/api/orders` | List orders |
 | GET | `/api/orders/:id` | Retrieve an order |
 
-Placing an order snapshots item names and prices, checks and decreases stock, and removes the user's cart items after a successful order. Orders start with `pending` status.
+Orders contain `userName`, a `products` array with product details, `totalAmount`, `orderStatus`, and automatically assigned `orderDate`. Placing an order snapshots the user's cart products, checks and decreases stock, and removes those cart items after a successful order. Orders start with `pending` status.
 
 ## Responses and validation
 

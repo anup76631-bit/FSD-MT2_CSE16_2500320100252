@@ -34,19 +34,20 @@ router.post('/', asyncHandler(async (req, res) => {
   const cartItems = await Cart.find({ userName: userName.trim() }).populate('productId');
   if (!cartItems.length) throw requestError('Cannot place an order for an empty cart', 400);
 
-  const orderItems = cartItems.map((item) => {
+  const products = cartItems.map((item) => {
     const product = item.productId;
     if (!product) throw requestError('A product in this cart no longer exists', 409);
     return {
       productId: product._id,
       productName: product.productName,
+      category: product.category,
       price: product.price,
       quantity: item.quantity,
     };
   });
 
   const updatedProducts = [];
-  for (const item of orderItems) {
+  for (const item of products) {
     const result = await Product.updateOne(
       { _id: item.productId, stock: { $gte: item.quantity } },
       { $inc: { stock: -item.quantity } },
@@ -61,13 +62,9 @@ router.post('/', asyncHandler(async (req, res) => {
   let order;
   try {
     order = await Order.create({
-      items: orderItems.map(({ productId, productName, price, quantity }) => ({
-        productId,
-        productName,
-        price,
-        quantity,
-      })),
-      total: orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      userName: userName.trim(),
+      products,
+      totalAmount: products.reduce((sum, item) => sum + item.price * item.quantity, 0),
     });
     const removedCartItems = await Cart.deleteMany({
       _id: { $in: cartItems.map((item) => item._id) },
@@ -90,7 +87,7 @@ router.post('/', asyncHandler(async (req, res) => {
 }));
 
 router.get('/', asyncHandler(async (req, res) => {
-  const orders = await Order.find().sort({ createdAt: -1 });
+  const orders = await Order.find().sort({ orderDate: -1 });
   res.status(200).json(orders);
 }));
 

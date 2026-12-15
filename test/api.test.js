@@ -68,3 +68,21 @@ test('cart item update rejects malformed IDs', async () => {
   assert.equal(response.status, 400);
   assert.equal((await response.json()).message, 'Invalid cart item ID');
 });
+
+test('order creation requires a user name', async () => {
+  const response = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).message, 'A non-empty userName is required');
+});
+
+test('order retrieval rejects malformed IDs', async () => {
+  const response = await fetch(`${baseUrl}/api/orders/not-an-id`);
+
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).message, 'Invalid order ID');
+});
